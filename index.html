@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rắn Săn Mồi</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --border: #cbd5e1;
+      --panel: rgba(15, 23, 42, 0.72);
+      --button: #2563eb;
+      --button-hover: #1d4ed8;
+      --overlay: rgba(0, 0, 0, 0.72);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at top, #1e293b, var(--bg));
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--text);
+    }
+
+    .wrap {
+      width: min(96vw, 760px);
+      display: grid;
+      gap: 12px;
+      justify-items: center;
+    }
+
+    .topbar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .title { font-size: 18px; font-weight: 700; }
+    .score { font-size: 14px; color: var(--muted); }
+    .meta { font-size: 13px; color: var(--muted); }
+
+    .board {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: linear-gradient(180deg, #0b1220, #111827);
+      border: 6px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 1/3 dưới cho nút điều khiển */
+    .controls {
+      width: 100%;
+      height: 33vh;
+      max-height: 260px;
+      display: grid;
+      place-items: center;
+    }
+
+    .pad {
+      display: grid;
+      grid-template-columns: repeat(3, 74px);
+      grid-template-rows: repeat(3, 74px);
+      gap: 10px;
+    }
+
+    .pad button {
+      width: 74px;
+      height: 74px;
+      border: 0;
+      border-radius: 16px;
+      background: rgba(37, 99, 235, 0.95);
+      color: white;
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+      transition: 0.15s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .pad button:hover { background: var(--button-hover); transform: translateY(-1px); }
+    .pad button:active { transform: translateY(1px) scale(0.98); }
+    .pad .empty { visibility: hidden; }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: var(--overlay);
+      text-align: center;
+      padding: 20px;
+    }
+
+    .overlay.show { display: grid; }
+
+    .card {
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 16px;
+      padding: 22px;
+      width: min(90%, 320px);
+    }
+
+    .card h2 { margin: 0 0 10px; font-size: 30px; }
+    .card p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; }
+
+    .restart {
+      border: 0;
+      cursor: pointer;
+      background: var(--button);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+    }
+
+    .restart:hover { background: var(--button-hover); }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      line-height: 1.4;
+      max-width: 700px;
+      padding-bottom: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <div class="title">🐍 Rắn Săn Mồi</div>
+        <div class="meta">WASD / mũi tên trên máy tính, nút bấm trên điện thoại</div>
+      </div>
+      <div class="score">Điểm: <span id="score">0</span> | Tốc độ: <span id="speed">1.0x</span></div>
+    </div>
+
+    <div class="board">
+      <canvas id="game" width="640" height="640"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="card">
+          <h2>Game Over</h2>
+          <p>Đụng tường hoặc đụng thân là thua.</p>
+          <button class="restart" id="restartBtn">Restart</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="pad">
+        <div class="empty"></div>
+        <button data-dir="up">W</button>
+        <div class="empty"></div>
+
+        <button data-dir="left">A</button>
+        <div class="empty"></div>
+        <button data-dir="right">D</button>
+
+        <div class="empty"></div>
+        <button data-dir="down">S</button>
+        <div class="empty"></div>
+      </div>
+    </div>
+
+    <div class="hint">
+      Trái cây có điểm khác nhau: trái nhỏ +1, trái vàng +2, trái tím +3. Ăn càng nhiều thì rắn chạy càng nhanh.
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const speedEl = document.getElementById('speed');
+    const overlay = document.getElementById('overlay');
+    const restartBtn = document.getElementById('restartBtn');
+    const controlButtons = document.querySelectorAll('.pad button[data-dir]');
+
+    const gridSize = 24;
+    const tileCount = canvas.width / gridSize;
+    const baseSpeed = 240;
+    const minSpeed = 120;
+
+    let snake, dir, nextDir, fruit, score, grow, gameOver, lastMoveTime, frameId, audioCtx = null;
+    let currentSpeed = baseSpeed;
+    let fruitTypes = [];
+
+    function getAudioCtx() {
+      const A = window.AudioContext || window.webkitAudioContext;
+      if (!A) return null;
+      if (!audioCtx) audioCtx = new A();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playPip() {
+      const a = getAudioCtx();
+      if (!a) return;
+      const t = a.currentTime;
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(880, t);
+      o.frequency.exponentialRampToValueAtTime(1320, t + 0.08);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      o.connect(g); g.connect(a.destination);
+      o.start(t); o.stop(t + 0.13);
+    }
+
+    function playBoom() {
+      const a = getAudioCtx();
+      if (!a) return;
+      const t = a.currentTime;
+      const buf = a.createBuffer(1, a.sampleRate * 0.35, a.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const n = a.createBufferSource();
+      n.buffer = buf;
+      const f = a.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(420, t);
+      f.frequency.exponentialRampToValueAtTime(120, t + 0.25);
+      const ng = a.createGain();
+      ng.gain.setValueAtTime(0.001, t);
+      ng.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      const o = a.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(110, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.28);
+      const og = a.createGain();
+      og.gain.setValueAtTime(0.001, t);
+      og.gain.exponentialRampToValueAtTime(0.18, t + 0.01);
+      og.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      n.connect(f); f.connect(ng); ng.connect(a.destination);
+      o.connect(og); og.connect(a.destination);
+      n.start(t); n.stop(t + 0.35);
+      o.start(t); o.stop(t + 0.32);
+    }
+
+    function vibrateDead() {
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+    }
+
+    function resetGame() {
+      snake = [
+        { x: 10, y: 10 },
+        { x: 9, y: 10 },
+        { x: 8, y: 10 }
+      ];
+      dir = { x: 1, y: 0 };
+      nextDir = { x: 1, y: 0 };
+      score = 0;
+      grow = 0;
+      gameOver = false;
+      lastMoveTime = 0;
+      currentSpeed = baseSpeed;
+      scoreEl.textContent = score;
+      speedEl.textContent = '1.0x';
+      overlay.classList.remove('show');
+      spawnFruit();
+      cancelAnimationFrame(frameId);
+      requestAnimationFrame(loop);
+    }
+
+    function randomCell() {
+      return {
+        x: Math.floor(Math.random() * tileCount),
+        y: Math.floor(Math.random() * tileCount)
+      };
+    }
+
+    function spawnFruit() {
+      let pos;
+      do {
+        pos = randomCell();
+      } while (
+        snake.some(seg => seg.x === pos.x && seg.y === pos.y) ||
+        fruitTypes.some(f => f.x === pos.x && f.y === pos.y)
+      );
+
+      const roll = Math.random();
+      const type = roll < 0.62 ? 'apple' : roll < 0.86 ? 'banana' : 'grape';
+      const points = type === 'apple' ? 1 : type === 'banana' ? 2 : 3;
+
+      fruit = { ...pos, type, points };
+    }
+
+    function setDirection(dx, dy) {
+      if (dx === -dir.x && dy === -dir.y) return;
+      nextDir = { x: dx, y: dy };
+    }
+
+    document.addEventListener('keydown', e => {
+      getAudioCtx();
+      switch (e.key.toLowerCase()) {
+        case 'w': case 'arrowup': setDirection(0, -1); break;
+        case 's': case 'arrowdown': setDirection(0, 1); break;
+        case 'a': case 'arrowleft': setDirection(-1, 0); break;
+        case 'd': case 'arrowright': setDirection(1, 0); break;
+      }
+    });
+
+    controlButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        getAudioCtx();
+        const d = btn.dataset.dir;
+        if (d === 'up') setDirection(0, -1);
+        if (d === 'down') setDirection(0, 1);
+        if (d === 'left') setDirection(-1, 0);
+        if (d === 'right') setDirection(1, 0);
+      });
+
+      btn.addEventListener('touchstart', () => getAudioCtx(), { passive: true });
+    });
+
+    restartBtn.addEventListener('click', () => {
+      getAudioCtx();
+      resetGame();
+    });
+
+    function endGame() {
+      gameOver = true;
+      overlay.classList.add('show');
+      playBoom();
+      vibrateDead();
+    }
+
+    function updateSpeed() {
+      const speedFactor = Math.max(1, 1 + score * 0.05);
+      currentSpeed = Math.max(minSpeed, Math.round(baseSpeed / speedFactor));
+      speedEl.textContent = speedFactor.toFixed(1) + 'x';
+    }
+
+    function update() {
+      dir = nextDir;
+      const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+      if (head.x < 0 || head.y < 0 || head.x >= tileCount || head.y >= tileCount) {
+        endGame();
+        return;
+      }
+
+      if (snake.some(seg => seg.x === head.x && seg.y === head.y)) {
+        endGame();
+        return;
+      }
+
+      snake.unshift(head);
+
+      if (head.x === fruit.x && head.y === fruit.y) {
+        score += fruit.points;
+        grow += fruit.points;
+        scoreEl.textContent = score;
+        playPip();
+        updateSpeed();
+        spawnFruit();
+      }
+
+      if (grow > 0) grow--;
+      else snake.pop();
+    }
+
+    function drawGrid() {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= tileCount; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * gridSize, 0);
+        ctx.lineTo(i * gridSize, canvas.height);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, i * gridSize);
+        ctx.lineTo(canvas.width, i * gridSize);
+        ctx.stroke();
+      }
+    }
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawCell(x, y, fill, radius = 8) {
+      const px = x * gridSize;
+      const py = y * gridSize;
+      const pad = 3;
+      const size = gridSize - pad * 2;
+      const r = Math.min(radius, size / 2);
+      ctx.fillStyle = fill;
+      roundRect(px + pad, py + pad, size, size, r);
+      ctx.fill();
+    }
+
+    function drawFruit() {
+      const px = fruit.x * gridSize + gridSize / 2;
+      const py = fruit.y * gridSize + gridSize / 2;
+      const r = gridSize * 0.32;
+
+      const colors = {
+        apple: '#ef4444',
+        banana: '#facc15',
+        grape: '#a855f7'
+      };
+
+      ctx.save();
+      ctx.shadowColor = colors[fruit.type] + '88';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = colors[fruit.type];
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = '#854d0e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(px, py - r + 1);
+      ctx.lineTo(px + 2, py - r - 6);
+      ctx.stroke();
+
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.ellipse(px + 6, py - r - 4, 5, 2.5, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // hiển thị điểm của quả nhỏ trên map
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+' + fruit.points, px, py + 1);
+    }
+
+    function drawSnake() {
+      for (let i = snake.length - 1; i >= 0; i--) {
+        const s = snake[i];
+        if (i === 0) {
+          drawCell(s.x, s.y, '#14532d', 10);
+          // đầu rắn sáng hơn
+          ctx.fillStyle = '#22c55e';
+          ctx.globalAlpha = 0.25;
+          ctx.fillRect(s.x * gridSize + 5, s.y * gridSize + 5, gridSize - 10, gridSize - 10);
+          ctx.globalAlpha = 1;
+        } else {
+          const t = i / snake.length;
+          const shade = 30 + Math.floor(70 * t);
+          drawCell(s.x, s.y, `rgb(34, ${180 + Math.floor(45 * t)}, 94)`, 8);
+        }
+      }
+
+      const head = snake[0];
+      const cx = head.x * gridSize + gridSize / 2;
+      const cy = head.y * gridSize + gridSize / 2;
+      const eyeOffsetX = dir.x !== 0 ? dir.x * 4 : 4;
+      const eyeOffsetY = dir.y !== 0 ? dir.y * 4 : 4;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(cx + eyeOffsetX, cy - 4 + eyeOffsetY, 2, 0, Math.PI * 2);
+      ctx.arc(cx + eyeOffsetX, cy + 4 + eyeOffsetY, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawGrid();
+      drawFruit();
+      drawSnake();
+    }
+
+    function loop(t) {
+      if (gameOver) return;
+      if (!lastMoveTime) lastMoveTime = t;
+      if (t - lastMoveTime >= currentSpeed) {
+        update();
+        lastMoveTime = t;
+      }
+      render();
+      frameId = requestAnimationFrame(loop);
+    }
+
+    resetGame();
+  </script>
+</body>
+</html>
